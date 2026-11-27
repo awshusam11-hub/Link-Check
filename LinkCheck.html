@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>LinkCheck</title>
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
+--bg:#eef3f1;--ink:#10303a;--mute:#4f6b72;--card:#fff;--line:#cfdcd8;--accent:#0f5c6e;--on-accent:#fff;
+--ok:#17794f;--ok-bg:#dff3e8;--warn:#8a5a00;--warn-bg:#fbefcf;--bad:#b3261e;--bad-bg:#fbe0dc;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0e1d22;--ink:#e4efed;--mute:#9bb5b8;--card:#15292f;--line:#27434b;--accent:#6fc3d6;--on-accent:#06242c;--ok:#6fd6a2;--ok-bg:#14382a;--warn:#f0c66a;--warn-bg:#3a2e0e;--bad:#ff9a90;--bad-bg:#431a17;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0e1d22;--ink:#e4efed;--mute:#9bb5b8;--card:#15292f;--line:#27434b;--accent:#6fc3d6;--on-accent:#06242c;--ok:#6fd6a2;--ok-bg:#14382a;--warn:#f0c66a;--warn-bg:#3a2e0e;--bad:#ff9a90;--bad-bg:#431a17;color-scheme:dark}
+*{box-sizing:border-box}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Avenir Next","Segoe UI",Tahoma,"Noto Sans Arabic",Roboto,system-ui,sans-serif}
+main{max-width:560px;margin:0 auto;padding:28px 18px 40px}
+h1{font-size:2rem;line-height:1.1;margin:0 0 6px;letter-spacing:-.02em}
+.sub{color:var(--mute);margin:0 0 22px}
+textarea{width:100%;min-height:92px;resize:vertical;padding:14px;border:2px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);font:inherit;word-break:break-all}
+textarea:focus{outline:3px solid var(--accent);outline-offset:1px;border-color:var(--accent)}
+.row{display:flex;gap:10px;margin-top:12px}
+button,.btn{font:inherit;font-weight:600;border-radius:12px;padding:13px 18px;border:2px solid var(--accent);cursor:pointer;text-decoration:none;text-align:center;display:inline-block}
+.primary{background:var(--accent);color:var(--on-accent);flex:1}
+.ghost{background:transparent;color:var(--accent)}
+button:focus-visible,.btn:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+#out{margin-top:24px}
+.verdict{border-radius:14px;padding:18px;border-inline-start:8px solid}
+.verdict h2{margin:0 0 4px;font-size:1.4rem;line-height:1.2}
+.verdict p{margin:0}
+.v0{background:var(--ok-bg);border-color:var(--ok)}.v0 h2{color:var(--ok)}
+.v1{background:var(--warn-bg);border-color:var(--warn)}.v1 h2{color:var(--warn)}
+.v2{background:var(--bad-bg);border-color:var(--bad)}.v2 h2{color:var(--bad)}
+.facts{margin:16px 0;background:var(--card);border:1px solid var(--line);border-radius:12px}
+.facts div{display:flex;justify-content:space-between;gap:14px;padding:11px 14px;border-bottom:1px solid var(--line)}
+.facts div:last-child{border:0}
+.facts span:first-child{color:var(--mute)}
+.facts span:last-child{font-weight:600;text-align:end;word-break:break-all}
+h3{font-size:1.05rem;margin:20px 0 8px}
+.flag{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:8px;border-inline-start:6px solid}
+.flag b{display:block}
+.flag.l1{border-inline-start-color:var(--warn)}.flag.l2{border-inline-start-color:var(--bad)}
+.flag p{margin:2px 0 0;color:var(--mute);font-size:.94rem}
+.note{color:var(--mute);font-size:.9rem;margin-top:20px}
+.actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
+.top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}.lang{padding:8px 14px;white-space:nowrap;margin-top:4px}
+</style>
+</head>
+<body>
+<main>
+<div class="top"><h1>LinkCheck</h1><button class="ghost lang" id="lang"></button></div>
+<p class="sub" data-i="sub"></p>
+<label for="inp" class="sub" data-i="label" style="display:block;margin:0 0 6px"></label>
+<textarea id="inp" dir="ltr" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="https://"></textarea>
+<div class="row">
+<button class="primary" id="go" data-i="check"></button>
+<button class="ghost" id="clr" data-i="clear"></button>
+</div>
+<div id="out" aria-live="polite"></div>
+<p class="note" data-i="note"></p>
+</main>
+<script>
+const SHORT=["bit.ly","tinyurl.com","t.co","goo.gl","ow.ly","is.gd","buff.ly","cutt.ly","rebrand.ly","shorturl.at","tiny.cc","rb.gy","t.ly","lnkd.in","s.id"];
+const PLAT={"youtube.com":"yt","youtu.be":"yt","tiktok.com":"tt","instagram.com":"ig","facebook.com":"fb","x.com":"x","twitter.com":"x","wikipedia.org":"wiki","github.com":"gh","reddit.com":"rd","spotify.com":"sp","twitch.tv":"tw","discord.com":"dc","discord.gg":"dci","google.com":"gg","amazon.com":"am","snapchat.com":"sc","whatsapp.com":"wa"};
+const BRANDS={paypal:["paypal.com"],amazon:["amazon.com"],google:["google.com"],apple:["apple.com","icloud.com"],microsoft:["microsoft.com","live.com"],facebook:["facebook.com"],instagram:["instagram.com"],netflix:["netflix.com"],whatsapp:["whatsapp.com"],roblox:["roblox.com"],discord:["discord.com","discord.gg"],tiktok:["tiktok.com"],steam:["steampowered.com","steamcommunity.com"],binance:["binance.com"],coinbase:["coinbase.com"],fedex:["fedex.com"],usps:["usps.com"],dhl:["dhl.com"],snapchat:["snapchat.com"]};
+const BADTLD=["zip","mov","tk","xyz","top","click","gq","ml","cf","ga","work","country","icu","rest","cyou"];
+const WORDS=/(free[-_ ]?gift|giveaway|verify|suspended|locked|password|prize|winner|claim|urgent|unlock|bonus|airdrop|wallet|robux|v-?bucks|gift[-_ ]?card)/i;
+const BADFILE=/\.(exe|apk|scr|bat|msi|jar|cmd|vbs)$/i, ARCH=/\.(zip|rar|7z|dmg)$/i;
+const onHost=(h,d)=>h===d||h.endsWith("."+d);
+
+const T={
+en:{sub:"Got a link from a stranger? Paste it here before you tap it. Nothing gets opened.",label:"Paste a link",check:"Check link",clear:"Clear",
+note:"LinkCheck reads the link’s text for warning signs. It can’t scan the page itself, so “no warning signs” never means 100% safe.",
+nl:"That doesn’t look like a link",nlp:"Check for typos or paste the whole link.",
+v0:"No warning signs found",v0p:"Nothing suspicious in the link’s text. Still stay alert on the page.",
+v1:"Be careful",v1p:"This link has warning signs. Don’t enter passwords or personal info.",
+v2:"Don’t open this",v2p:"This link has serious warning signs of a scam or harmful file.",
+type:"Link type",to:"Goes to",count:"Warnings found",seen:"What we noticed",open:"Open link",any:"Open anyway",copy:"Copy link",copied:"Copied",nocopy:"Couldn’t copy",langbtn:"العربية",
+ty_web:"Website",ty_short:"Shortened link (real page hidden)",ty_odd:"Unusual link",
+ty_yt:"YouTube video",ty_tt:"TikTok video",ty_ig:"Instagram post",ty_fb:"Facebook page",ty_x:"X (Twitter) post",ty_wiki:"Wikipedia article",ty_gh:"GitHub page",ty_rd:"Reddit post",ty_sp:"Spotify music",ty_tw:"Twitch stream",ty_dc:"Discord",ty_dci:"Discord invite",ty_gg:"Google page",ty_am:"Amazon page",ty_sc:"Snapchat",ty_wa:"WhatsApp",
+t_proto:()=>"Not a normal web link",d_proto:p=>"This starts with “"+p+"” instead of http or https. Links like this can run code or grab files.",
+t_ip:()=>"Goes to a number, not a name",d_ip:()=>"Real sites use names like youtube.com. Number addresses are common in scams.",
+t_at:()=>"Hidden destination trick",d_at:h=>"Text before an @ sign is there to fool you. The link really goes to "+h+".",
+t_exe:()=>"Downloads a program",d_exe:()=>"This link points to a file that can install malware on a device.",
+t_arch:()=>"Downloads a compressed file",d_arch:()=>"Only open files like this if you were expecting them from someone you trust.",
+t_http:()=>"Not encrypted",d_http:()=>"The link uses http, not https. Anything you type on that page can be seen by others.",
+t_short:()=>"Shortened link",d_short:()=>"Short links hide where they really go. Ask the sender for the full link.",
+t_puny:()=>"Look-alike letters",d_puny:()=>"This address uses special characters that can imitate a real site.",
+t_tld:x=>"Risky ending (."+x+")",d_tld:()=>"This ending is used a lot in scam sites. It isn’t proof, but be careful.",
+t_subs:()=>"Too many parts in the address",d_subs:()=>"Scam links pile on extra words to hide the real site.",
+t_dash:()=>"Lots of dashes in the address",d_dash:()=>"Fake sites often chain words together with dashes.",
+t_words:()=>"Scammy wording",d_words:()=>"The link has words like “free gift”, “verify” or “claim”. Scams use these to rush you.",
+t_long:()=>"Very long link",d_long:()=>"Extremely long links can hide where they go.",
+t_brand:b=>"Pretends to be "+b,d_brand:(b,o)=>"The address mentions “"+b.toLowerCase()+"” but isn’t "+o+". This is a classic fake-site trick."},
+ar:{sub:"وصلك رابط من شخص غريب؟ الصقه هنا قبل أن تضغط عليه. لن يتم فتح أي شيء.",label:"الصق الرابط",check:"افحص الرابط",clear:"مسح",
+note:"يقرأ LinkCheck نص الرابط بحثًا عن علامات تحذير. لا يستطيع فحص الصفحة نفسها، لذا عبارة «لا توجد علامات تحذير» لا تعني أبدًا أن الرابط آمن بنسبة 100%.",
+nl:"لا يبدو هذا رابطًا",nlp:"تأكد من عدم وجود أخطاء إملائية أو الصق الرابط كاملًا.",
+v0:"لم نجد علامات تحذير",v0p:"لا شيء مريب في نص الرابط. ومع ذلك ابقَ منتبهًا في الصفحة.",
+v1:"كن حذرًا",v1p:"في هذا الرابط علامات تحذير. لا تدخل كلمات المرور أو معلوماتك الشخصية.",
+v2:"لا تفتح هذا الرابط",v2p:"في هذا الرابط علامات تحذير خطيرة على احتيال أو ملف ضار.",
+type:"نوع الرابط",to:"يذهب إلى",count:"عدد التحذيرات",seen:"ما لاحظناه",open:"فتح الرابط",any:"فتح على أي حال",copy:"نسخ الرابط",copied:"تم النسخ",nocopy:"تعذر النسخ",langbtn:"English",
+ty_web:"موقع إلكتروني",ty_short:"رابط مختصر (الصفحة الحقيقية مخفية)",ty_odd:"رابط غير معتاد",
+ty_yt:"فيديو يوتيوب",ty_tt:"فيديو تيك توك",ty_ig:"منشور إنستغرام",ty_fb:"صفحة فيسبوك",ty_x:"منشور على X (تويتر)",ty_wiki:"مقال ويكيبيديا",ty_gh:"صفحة GitHub",ty_rd:"منشور ريديت",ty_sp:"موسيقى سبوتيفاي",ty_tw:"بث تويتش",ty_dc:"ديسكورد",ty_dci:"دعوة ديسكورد",ty_gg:"صفحة جوجل",ty_am:"صفحة أمازون",ty_sc:"سناب شات",ty_wa:"واتساب",
+t_proto:()=>"ليس رابط ويب عادي",d_proto:p=>"يبدأ هذا الرابط بـ «"+p+"» بدل http أو https. الروابط من هذا النوع قد تشغّل أكوادًا أو تسحب ملفات.",
+t_ip:()=>"يذهب إلى أرقام وليس اسمًا",d_ip:()=>"المواقع الحقيقية تستخدم أسماء مثل youtube.com. عناوين الأرقام شائعة في الاحتيال.",
+t_at:()=>"حيلة لإخفاء الوجهة",d_at:h=>"النص الذي يسبق علامة @ موضوع لخداعك. الرابط يذهب فعلًا إلى "+h+".",
+t_exe:()=>"يحمّل برنامجًا",d_exe:()=>"هذا الرابط يشير إلى ملف قد يثبّت برنامجًا خبيثًا على الجهاز.",
+t_arch:()=>"يحمّل ملفًا مضغوطًا",d_arch:()=>"لا تفتح ملفات كهذه إلا إذا كنت تتوقعها من شخص تثق به.",
+t_http:()=>"غير مشفّر",d_http:()=>"يستخدم الرابط http وليس https. أي شيء تكتبه في تلك الصفحة قد يراه الآخرون.",
+t_short:()=>"رابط مختصر",d_short:()=>"الروابط المختصرة تخفي وجهتها الحقيقية. اطلب من المرسل الرابط الكامل.",
+t_puny:()=>"أحرف مشابهة",d_puny:()=>"يستخدم هذا العنوان أحرفًا خاصة قد تقلّد موقعًا حقيقيًا.",
+t_tld:x=>"نهاية عنوان مشبوهة (."+x+")",d_tld:()=>"هذه النهاية تُستخدم كثيرًا في مواقع الاحتيال. ليست دليلًا قاطعًا، لكن كن حذرًا.",
+t_subs:()=>"أجزاء كثيرة في العنوان",d_subs:()=>"روابط الاحتيال تكدّس كلمات إضافية لإخفاء الموقع الحقيقي.",
+t_dash:()=>"شرطات كثيرة في العنوان",d_dash:()=>"المواقع المزيفة غالبًا تربط الكلمات بشرطات متعددة.",
+t_words:()=>"ألفاظ احتيالية",d_words:()=>"يحتوي الرابط على كلمات مثل «هدية مجانية» أو «تحقق» أو «استلام». يستخدمها المحتالون لتستعجلك.",
+t_long:()=>"رابط طويل جدًا",d_long:()=>"الروابط الطويلة جدًا قد تخفي وجهتها.",
+t_brand:b=>"ينتحل صفة "+b,d_brand:(b,o)=>"يذكر العنوان «"+b.toLowerCase()+"» لكنه ليس "+o+". هذه حيلة معروفة في المواقع المزيفة."}};
+let lang="en";
+try{const sv=localStorage.getItem("lc-lang");if(sv==="ar"||sv==="en")lang=sv;else if((navigator.language||"").toLowerCase().startsWith("ar"))lang="ar"}catch(e){}
+const t=(k,...a)=>{const v=T[lang][k];return typeof v==="function"?v(...a):v};
+
+function analyze(raw){
+  let s=raw.trim(); if(!s) return null;
+  if(!/^(https?|javascript|data|file|ftp|vbscript|blob):/i.test(s)) s="https://"+s;
+  let u; try{u=new URL(s)}catch(e){return {bad:true}}
+  const f=[]; const add=(l,k,...p)=>f.push({l,k,p});
+  if(!["http:","https:"].includes(u.protocol)){
+    add(2,"proto",u.protocol);
+    return {u,host:u.protocol,type:"odd",f,level:2};
+  }
+  const host=u.hostname.toLowerCase().replace(/^www\./,"");
+  let full=(u.pathname+u.search).toLowerCase(); try{full=decodeURIComponent(full)}catch(e){}
+  if(/^\d{1,3}(\.\d{1,3}){3}$/.test(host)||host.includes(":")) add(2,"ip");
+  if(u.username||u.password) add(2,"at",host);
+  if(BADFILE.test(u.pathname)) add(2,"exe");
+  else if(ARCH.test(u.pathname)) add(1,"arch");
+  if(u.protocol==="http:") add(1,"http");
+  if(SHORT.includes(host)) add(1,"short");
+  if(host.includes("xn--")) add(1,"puny");
+  const tld=host.split(".").pop();
+  if(BADTLD.includes(tld)) add(1,"tld",tld);
+  if(host.split(".").length>4) add(1,"subs");
+  if((host.match(/-/g)||[]).length>=3) add(1,"dash");
+  if(WORDS.test(host+full)) add(1,"words");
+  if(u.href.length>200) add(1,"long");
+  const norm=host.replace(/0/g,"o").replace(/1/g,"l").replace(/3/g,"e").replace(/4/g,"a").replace(/5/g,"s").replace(/rn/g,"m");
+  for(const b in BRANDS){
+    if(norm.includes(b)&&!BRANDS[b].some(d=>onHost(host,d))){add(2,"brand",b[0].toUpperCase()+b.slice(1),BRANDS[b][0]);break;}
+  }
+  let type="web";
+  for(const d in PLAT){if(onHost(host,d)){type=PLAT[d];break;}}
+  if(SHORT.includes(host)) type="short";
+  return {u,host,type,f,level:Math.max(0,...f.map(x=>x.l))};
+}
+
+function el(tag,cls,txt){const e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e}
+const out=document.getElementById("out"),inp=document.getElementById("inp");
+
+function show(){
+  out.textContent="";
+  const r=analyze(inp.value);
+  if(!r) return;
+  if(r.bad){const v=el("div","verdict v1");v.append(el("h2",null,t("nl")),el("p",null,t("nlp")));out.append(v);return;}
+  const v=el("div","verdict v"+r.level);v.append(el("h2",null,t("v"+r.level)),el("p",null,t("v"+r.level+"p")));out.append(v);
+  const facts=el("div","facts");
+  [[t("type"),t("ty_"+r.type)],[t("to"),r.host,1],[t("count"),String(r.f.length)]].forEach(([a,b,ltr])=>{const d=el("div");const val=el("span",null,b);if(ltr)val.dir="ltr";d.append(el("span",null,a),val);facts.append(d)});
+  out.append(facts);
+  if(r.f.length){
+    out.append(el("h3",null,t("seen")));
+    [...r.f].sort((a,b)=>b.l-a.l).forEach(x=>{const c=el("div","flag l"+x.l);c.append(el("b",null,t("t_"+x.k,...x.p)),el("p",null,t("d_"+x.k,...x.p)));out.append(c)});
+  }
+  const act=el("div","actions");
+  if(r.level<2&&/^https?:$/.test(r.u.protocol)){
+    const a=el("a","btn primary",t(r.level?"any":"open"));
+    a.href=r.u.href;a.target="_blank";a.rel="noopener noreferrer";act.append(a);
+  }
+  const cp=el("button","ghost",t("copy"));
+  cp.onclick=()=>{try{navigator.clipboard.writeText(r.u.href);cp.textContent=t("copied")}catch(e){cp.textContent=t("nocopy")}};
+  act.append(cp);out.append(act);
+}
+function apply(){
+  document.documentElement.lang=lang;document.documentElement.dir=lang==="ar"?"rtl":"ltr";
+  document.querySelectorAll("[data-i]").forEach(e=>e.textContent=t(e.dataset.i));
+  document.getElementById("lang").textContent=t("langbtn");
+  show();
+}
+document.getElementById("go").onclick=show;
+document.getElementById("clr").onclick=()=>{inp.value="";out.textContent="";inp.focus()};
+document.getElementById("lang").onclick=()=>{lang=lang==="ar"?"en":"ar";try{localStorage.setItem("lc-lang",lang)}catch(e){}apply()};
+inp.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();show()}});
+apply();
+</script>
+</body>
+</html>
